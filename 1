@@ -1,0 +1,40 @@
+package resource;
+
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.inject.Inject;
+import service.ActorService;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.*;
+import dto.ActorDTO;
+import java.util.List;
+
+@Path("actors")
+@Consumes(MediaType.APPLICATION_JSON)
+@Produces(MediaType.APPLICATION_JSON)
+public class ActorResource {
+
+  @Inject
+  ActorService actorService;
+
+  @GET
+  public Response getAllActorsDTO() {
+    List<ActorDTO> actors = actorService.getAllActorsDTO();
+
+    return Response.status(Response.Status.OK).entity(actors).build();
+  }
+
+  @GET
+  @Path("/{actor_id}")
+  public Response getActorById(@PathParam("actor_id") Long actor_id) {
+    ActorDTO actorDTO = actorService.getActorById(actor_id);
+
+    return Response.status(Response.Status.FOUND).entity(actorDTO).build();
+  }
+
+  @POST
+
+
+}
