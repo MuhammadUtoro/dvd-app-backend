@@ -6,13 +6,31 @@ services:
       POSTGRES_USER: ${POSTGRES_USERNAME}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: dvdrental
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d
-      - ./db:/backup
-  
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USERNAME} -d dvdrental"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  postgres-keycloak:
+    image: postgres:16
+    container_name: postgres-keycloak
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+      POSTGRES_DB: keycloak
+    volumes:
+      - pgdata_keycloak:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.6.2
     container_name: keycloak
@@ -20,28 +38,44 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin123!
-      KC_DB: ${KC_DB}
-      KC_DB_URL: ${KC_DB_URL} 
-      KC_DB_USERNAME: ${KC_DB_USERNAME} 
-      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres-keycloak:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KC_HEALTH_ENABLED: "true"
     ports:
       - "8081:8080"
     depends_on:
-      - postgres
+      postgres-keycloak:
+        condition: service_healthy
     volumes:
       - ./keycloak/realm:/opt/keycloak/data/import
-  
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - >-
+          exec 3<>/dev/tcp/localhost/9000;
+          echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          cat <&3 | grep -q '\"status\": \"UP\"'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
   backend:
     build:
       context: .
-      dockerfile: src/main/docker/Dockerfile.jvm 
+      dockerfile: src/main/docker/Dockerfile.jvm
     container_name: quarkus-backend
     ports:
       - "8080:8080"
     env_file:
       - .env
     depends_on:
-      - postgres
-      - keycloak
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
 volumes:
   pgdata:
+  pgdata_keycloak:
